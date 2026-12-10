@@ -35,18 +35,29 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Check project files
+      # Finds the project: either extracted in the repo, or inside ALTRON-Android-Project.zip (unzipped here automatically).
+      - name: Locate project
         run: |
           ls -la
-          test -f app/build.gradle.kts || { echo "::error::app/build.gradle.kts is missing - upload the whole ALTRON folder contents (app/, settings.gradle.kts, build.gradle.kts, gradle.properties)"; exit 1; }
+          if [ -f app/build.gradle.kts ]; then
+            PROJECT_DIR="$PWD"
+          elif [ -f ALTRON-Android-Project.zip ]; then
+            mkdir -p _src && unzip -q ALTRON-Android-Project.zip -d _src
+            PROJECT_DIR="$(dirname "$(find _src -name settings.gradle.kts -not -path '*/.*' | head -n1)")"
+          else
+            echo "::error::No project found. Upload ALTRON-Android-Project.zip to the repo root, or the extracted project files."
+            exit 1
+          fi
+          test -f "$PROJECT_DIR/app/build.gradle.kts" || { echo "::error::app/build.gradle.kts not found in $PROJECT_DIR"; exit 1; }
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Using project at $PROJECT_DIR"
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: cd "$PROJECT_DIR" && gradle assembleDebug --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: ALTRON-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          
           
